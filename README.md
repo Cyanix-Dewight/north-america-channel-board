@@ -721,6 +721,16 @@ GitHub Pages 的站点源配置在仓库 **Settings → Pages**（Source: `main`
 回归：`stress.js`（连续切视图 / 开关抽屉 / 跟进编辑 / 地图拖拽 / 搜索 + 长任务归因）、`tabprof.js`（单次切页）、`editprof.js`（单次编辑）、
 `searchprof.js`（每字母同步处理耗时）、`searchtyp.js`（真实打字节奏下的长任务归因）。
 
+### 2026-12-15：填完跟进字段卡几秒（共享链接云端回填整表重绘）
+
+| 症状 | 根因（真实 Chrome 实测） | 修法 | 效果 |
+|---|---|---|---|
+| 填完「已完成动作」等格子后卡几秒 | 共享链接 `cloudOn=true`，6 秒轮询 `applyRemote()` 一旦检测到云端变化就 `rerenderKeepScroll()` **重建整张跟进表**。代理侧 689 行 / 4823 控件，整表 innerHTML 重建 **1071ms**；本机模式 `cloudOn=false` 测不出来 | `applyRemote` 改为**增量更新**：收集 `changedIds`，新 `patchRows()` 一次性建 `data-id→<tr>` 映射，只改变化的格子 + 逾期标记 + 顶部 KPI，跳过正在编辑的格子。首屏首拉仍交给 `render()` 画 | 云端回填 **999ms → 1–3ms**；填值→确认→拉回相同值全程 **1–2ms、0 长任务**；本机单次 change **8ms** |
+
+关键点：自己填的值写入云端后，`sameRec()` 判定本地与云端一致 → `changed=false` → 根本不进重绘；只有别人改了才 patch 对应行。
+多人协作时一次回填几十行也只建一次映射逐格更新，不再有阈值触发整表重绘。
+测量脚本：`pipeprof.js`（写入 / 回填 / 整表重绘分段计时）、`piperoundtrip.js`（填值→确认→回填闭环）。
+
 ### 2026-12-15：搜索框每敲一个字母就卡死
 
 | 症状 | 根因（真实 Chrome 打字节奏实测） | 修法 | 效果 |
